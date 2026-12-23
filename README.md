@@ -49,8 +49,6 @@ XDG 仕様に従い、`$XDG_*` 環境変数が存在すればそちらが優先�
   * `$XDG_CONFIG_HOME` > `$HOME/.config`
 * ログファイル
   * `$XDG_CACHE_HOME` > `$HOME/.cache`
-* systemd サービス定義ファイル
-  * `$XDG_DATA_HOME` > `$HOME/.local/share`
 
 ### 仮実行
 
@@ -98,16 +96,38 @@ cargo run --release -- -v
 
 ## システム起動時に自動起動
 
-一度実行するとデータディレクトリ `$HOME/.local/share` に systemd 用の
-ファイルができます。
-中に書かれているコメントに従って `/etc/systemd/system/` 内にシンボリックリンクを
-作成し、リロードすると `shanghai.service` が利用できるようになります。
+サービスを実行するユーザーで、サービスの作業ディレクトリに移動して unit を出力します。
+次は、この Cargo ワークスペースを作業ディレクトリにする例です。
+`HOME` と、設定済みの `XDG_CONFIG_HOME`、`XDG_CACHE_HOME`、`XDG_DATA_HOME` が unit に入ります。
 
 ```sh
-cd /etc/systemd/system
-ln -s path/to/shanghai.service
-systemctl daemon-reload
+cargo run --release -- --print-systemd-unit > shanghai.service
 ```
+
+管理者は unit を管理者専用の一時ディレクトリにコピーします。
+コピーの全体を読み、`User=` と `Group=` が意図した一般ユーザーとグループを指し、
+`ExecStart=` と `WorkingDirectory=` が想定どおりであることを確認します。
+
+```sh
+stage="$(sudo mktemp -d /etc/systemd/system/.shanghai.XXXXXXXX)" &&
+  sudo install -o root -g root -m 0644 -T -- shanghai.service "$stage/shanghai.service" &&
+  sudo cat -- "$stage/shanghai.service"
+```
+
+旧手順でシンボリックリンクを導入している場合は、配置前に自動起動の有効状態を
+`systemctl is-enabled shanghai.service` で確認し、
+`sudo systemctl disable --no-reload shanghai.service` で旧 unit へのリンクを解除します。
+
+確認したコピーを `/etc/systemd/system/shanghai.service` に通常ファイルとして配置します。
+
+```sh
+sudo mv -fT -- "$stage/shanghai.service" /etc/systemd/system/shanghai.service &&
+  sudo rmdir -- "$stage"
+```
+
+移行前に自動起動が有効だった場合は `sudo systemctl enable --no-reload shanghai.service` で
+再設定します。その後、`sudo systemctl daemon-reload` で定義を読み込みます。
+稼働中のサービスに新しい環境変数を反映するには、`sudo systemctl restart shanghai.service` を実行します。
 
 ```sh
 # systemd 管理下のサービスとして起動と終了
