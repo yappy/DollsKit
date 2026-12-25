@@ -3426,7 +3426,6 @@ dependencies = [
  "log",
  "sys",
  "utils",
- "uzers",
  "verinfo",
 ]
 
@@ -4145,16 +4144,6 @@ dependencies = [
  "static_assertions",
  "thiserror 2.0.22",
  "tokio",
-]
-
-[[package]]
-name = "uzers"
-version = "0.12.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b8275fb1afee25b4111d2dc8b5c505dbbc4afd0b990cb96deb2d88bff8be18d"
-dependencies = [
- "libc",
- "log",
 ]
 
 [[package]]

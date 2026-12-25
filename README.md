@@ -96,53 +96,42 @@ cargo run --release -- -v
 
 ## システム起動時に自動起動
 
-サービスを実行するユーザーで、サービスの作業ディレクトリに移動して unit を出力します。
-次は、この Cargo ワークスペースを作業ディレクトリにする例です。
-`HOME` と、設定済みの `XDG_CONFIG_HOME`、`XDG_CACHE_HOME`、`XDG_DATA_HOME` が unit に入ります。
+ユーザーサービスとして登録します。サービスを実行するユーザーで Cargo ワークスペースに移動し、
+unit をそのユーザーの systemd 設定ディレクトリへ出力します。`HOME` と設定済みの
+`XDG_CONFIG_HOME`、`XDG_CACHE_HOME`、`XDG_DATA_HOME` が unit に入ります。
 
 ```sh
-cargo run --release -- --print-systemd-unit > shanghai.service
+unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+mkdir -p "$unit_dir"
+cargo run --release -- --print-systemd-unit > "$unit_dir/shanghai.service"
 ```
 
-管理者は unit を管理者専用の一時ディレクトリにコピーします。
-コピーの全体を読み、`User=` と `Group=` が意図した一般ユーザーとグループを指し、
-`ExecStart=` と `WorkingDirectory=` が想定どおりであることを確認します。
+`XDG_CONFIG_HOME` を独自設定している場合は、systemd のユーザーマネージャーも同じ設定を使うように
+してください。標準設定では unit の配置先は `~/.config/systemd/user/` です。
+
+この unit は、配置したユーザーの権限で実行されます。SSH ログイン前の起動を有効にするため、
+linger を一度設定します。以下の `sudo` コマンドはユーザーの unit ファイルには書き込みません。
 
 ```sh
-stage="$(sudo mktemp -d /etc/systemd/system/.shanghai.XXXXXXXX)" &&
-  sudo install -o root -g root -m 0644 -T -- shanghai.service "$stage/shanghai.service" &&
-  sudo cat -- "$stage/shanghai.service"
+sudo loginctl enable-linger "$USER"
+loginctl show-user "$USER" -p Linger
 ```
-
-旧手順でシンボリックリンクを導入している場合は、配置前に自動起動の有効状態を
-`systemctl is-enabled shanghai.service` で確認し、
-`sudo systemctl disable --no-reload shanghai.service` で旧 unit へのリンクを解除します。
-
-確認したコピーを `/etc/systemd/system/shanghai.service` に通常ファイルとして配置します。
 
 ```sh
-sudo mv -fT -- "$stage/shanghai.service" /etc/systemd/system/shanghai.service &&
-  sudo rmdir -- "$stage"
+systemctl --user daemon-reload
+systemctl --user enable --now shanghai.service
 ```
 
-移行前に自動起動が有効だった場合は `sudo systemctl enable --no-reload shanghai.service` で
-再設定します。その後、`sudo systemctl daemon-reload` で定義を読み込みます。
-稼働中のサービスに新しい環境変数を反映するには、`sudo systemctl restart shanghai.service` を実行します。
+起動・停止・状態確認とログの確認は、サービスを実行するユーザーで行います。
 
 ```sh
-# systemd 管理下のサービスとして起動と終了
-systemctl start shanghai
-systemctl status shanghai
-systemctl stop shanghai
-# ログ (stdout/stderr) の確認
-journalctl -u shanghai
+systemctl --user status shanghai.service
+systemctl --user restart shanghai.service
+systemctl --user stop shanghai.service
+journalctl --user -u shanghai.service
 ```
 
-systemd サービスとして使用可能になったら、enable コマンドで自動起動を有効化できます。
-
-```sh
-systemctl enable shanghai
-```
+unit や環境変数を変更した場合は、unit を再出力してから `daemon-reload` と `restart` を実行します。
 
 ## 設定ファイル (config.toml) のヘルプ
 
