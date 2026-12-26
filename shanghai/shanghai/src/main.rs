@@ -176,13 +176,28 @@ fn quote_systemd_path(path: &str, escape_dollar: bool) -> Result<String> {
     Ok(quoted)
 }
 
+fn format_systemd_directory(path: &str) -> Result<String> {
+    // WorkingDirectory= treats quotes as literal path characters.
+    let mut formatted = String::with_capacity(path.len());
+    for ch in path.chars() {
+        if ch.is_control() {
+            bail!("Control character in systemd path");
+        }
+        match ch {
+            '%' => formatted.push_str("%%"),
+            ch => formatted.push(ch),
+        }
+    }
+    Ok(formatted)
+}
+
 fn print_systemd_user_unit() -> Result<()> {
     let exe = env::current_exe()?;
     let exe = exe.to_str().context("Invalid UTF-8")?;
     let exe = quote_systemd_path(exe, true)?;
     let cd = env::current_dir()?;
     let cd = cd.to_str().context("Invalid UTF-8")?;
-    let cd = quote_systemd_path(cd, false)?;
+    let cd = format_systemd_directory(cd)?;
     let home = utils::dir::home_dir()?;
     let home = home.to_str().context("Invalid UTF-8")?;
 
